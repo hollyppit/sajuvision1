@@ -93,6 +93,11 @@ select option{background:#1a1008;}
 
 .btn-pdf{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px;background:rgba(139,26,26,.12);border:1px solid rgba(139,26,26,.35);color:#e8a0a0;font-family:'Nanum Myeongjo',serif;font-size:15px;letter-spacing:4px;cursor:pointer;transition:all .3s;margin-top:20px;}
 .btn-pdf:hover{background:rgba(139,26,26,.28);color:#ffc0c0;}
+.pdf-email-row{display:flex;gap:8px;margin-top:10px;}
+.pdf-email-input{flex:1;min-width:0;padding:12px 14px;background:rgba(255,255,255,.04);border:1px solid rgba(201,150,58,.35);color:#e8dcc8;font-size:16px;font-family:inherit;outline:none;border-radius:0;}
+.pdf-email-input:focus{border-color:rgba(201,150,58,.7);}
+.pdf-email-btn{flex-shrink:0;padding:12px 16px;background:rgba(201,150,58,.12);border:1px solid rgba(201,150,58,.4);color:#e8c98a;font-family:'Nanum Myeongjo',serif;font-size:14px;letter-spacing:2px;cursor:pointer;transition:all .3s;}
+.pdf-email-btn:hover{background:rgba(201,150,58,.25);}
 
 .loading-overlay{display:none;position:fixed;inset:0;background:rgba(5,3,1,.92);z-index:100;flex-direction:column;align-items:center;justify-content:center;gap:28px;}
 .loading-overlay.show{display:flex;}
@@ -176,7 +181,7 @@ select option{background:#1a1008;}
 @media print {
   *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
   body{background:#fff !important;color:#1a1008 !important;}
-  .wrap,.stars,.loading-overlay,header,.mode-tabs,.card,.btn-main,.btn-pdf,.error-msg,.result-section{display:none !important;}
+  .wrap,.stars,.loading-overlay,header,.mode-tabs,.card,.btn-main,.btn-pdf,.pdf-email-row,.error-msg,.result-section{display:none !important;}
   #printArea{display:block !important;font-family:'Gowun Batang',serif;color:#1a1008;background:#fff;padding:0;margin:0;}
   .pdf-page{width:210mm;min-height:297mm;padding:18mm 18mm 20mm;page-break-after:always;position:relative;background:#fff;}
   .pdf-page:last-child{page-break-after:auto;}
@@ -435,6 +440,10 @@ select option{background:#1a1008;}
       </svg>
       <span>A4 PDF로 내보내기</span>
     </button>
+    <div class="pdf-email-row">
+      <input type="email" id="pdfEmailInput" class="pdf-email-input" placeholder="이메일 주소 입력" autocomplete="email" inputmode="email">
+      <button class="pdf-email-btn" onclick="emailPDF()">메일로 받기</button>
+    </div>
   </div>
 
 </div>
@@ -1332,7 +1341,8 @@ function renderToday(data){
   document.getElementById('todayFortune').textContent=data.fortuneTellerComment;
 }
 
-async function exportPDF(){
+async function exportPDF(emailTo){
+  if(typeof emailTo !== 'string') emailTo = '';
   if(!lastResult)return;
   const{parsed,name,birthDate,birthHour,gender,calType,mode,saju}=lastResult;
   const today=new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'});
@@ -1550,7 +1560,7 @@ __TODAY_PAGE2__:
   printAreaEl.innerHTML = pdfInlineStyles + pagesHtml;
 
   const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if(!isMobile){
+  if(!isMobile && !emailTo){
     window.print();
     return;
   }
@@ -1602,6 +1612,22 @@ __TODAY_PAGE2__:
     const fileName = `운명의거울_${name}_${new Date().toISOString().slice(0,10)}.pdf`;
     const pdfBlob = pdf.output('blob');
 
+    // 이메일 전송 모드: Resend API(/api/send-pdf)로 발송
+    if(emailTo){
+      stepEl.textContent = '이메일로 전송하는 중...';
+      const pdfBase64 = pdf.output('datauristring').split(',')[1];
+      const res = await fetch('/api/send-pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailTo, name, fileName, pdfBase64 })
+      });
+      const data = await res.json().catch(()=>({}));
+      overlay.classList.remove('show');
+      if(!res.ok) throw new Error(data.error || '이메일 발송에 실패했습니다.');
+      alert(`${emailTo} 으로 PDF를 보냈습니다.\n메일함(스팸함 포함)을 확인해 주세요.`);
+      return;
+    }
+
     overlay.classList.remove('show');
 
     // Web Share API (파일 공유) 지원 시 공유 시트 열기
@@ -1630,10 +1656,21 @@ __TODAY_PAGE2__:
   } catch(err){
     console.error(err);
     overlay.classList.remove('show');
-    alert('PDF 생성 중 오류가 발생했습니다.\n브라우저 인쇄 기능(공유 → 프린트)을 이용해 주세요.');
+    alert(emailTo ? (err.message || '이메일 발송 중 오류가 발생했습니다.') : 'PDF 생성 중 오류가 발생했습니다.\n브라우저 인쇄 기능(공유 → 프린트)을 이용해 주세요.');
   } finally {
     printAreaEl.style.cssText = origStyle;
   }
+}
+
+function emailPDF(){
+  const input = document.getElementById('pdfEmailInput');
+  const email = (input.value||'').trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){
+    alert('올바른 이메일 주소를 입력해 주세요.');
+    input.focus();
+    return;
+  }
+  exportPDF(email);
 }
 
 function showError(msg){const el=document.getElementById('errorMsg');el.textContent='⚠ '+msg;el.classList.add('show');}
