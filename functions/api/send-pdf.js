@@ -7,7 +7,8 @@
  *
  * 환경변수 (Cloudflare Pages 대시보드):
  *   RESEND_API_KEY     - Resend API 키
- *   RESEND_FROM_EMAIL  - 발신 주소 (Resend에서 인증된 도메인, 예: "운명의 거울 <noreply@도메인>")
+ *   RESEND_FROM_EMAIL  - (선택) 발신 주소. 없으면 "운명의 거울 <noreply@mantrastudio.cc>" 사용
+ *                        (mantrastudio.cc는 Resend에서 인증된 도메인)
  */
 
 const corsHeaders = {
@@ -30,7 +31,7 @@ const escHtml = (s) =>
 export async function onRequestPost(context) {
   try {
     const RESEND_API_KEY = context.env.RESEND_API_KEY;
-    const FROM = context.env.RESEND_FROM_EMAIL || '운명의 거울 <onboarding@resend.dev>';
+    const FROM = (context.env.RESEND_FROM_EMAIL || '').trim() || '운명의 거울 <noreply@mantrastudio.cc>';
     if (!RESEND_API_KEY) return json({ error: '메일 서버 설정이 되어 있지 않습니다.' }, 500);
 
     const body = await context.request.json();
